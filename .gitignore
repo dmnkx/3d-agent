@@ -1,0 +1,34 @@
+# Unity
+UnityProject/[Ll]ibrary/
+UnityProject/[Tt]emp/
+UnityProject/[Oo]bj/
+UnityProject/[Ll]ogs/
+UnityProject/[Uu]ser[Ss]ettings/
+UnityProject/Builds/
+UnityProject/*.csproj
+UnityProject/*.sln
+UnityProject/*.slnx
+UnityProject/.vs/
+UnityProject/.idea/
+
+# .NET
+bin/
+obj/
+TestResults/
+
+# 아바타 원본은 라이선스 때문에 커밋하지 않는다
+*.vrm
+*.vrma
+*.warudo
+*.unitypackage
+
+# 비밀 값
+.env
+*.pem
+*.p12
+
+.DS_Store
+
+# 코드로 다시 만드는 에셋
+UnityProject/Assets/Alice/Generated/
+UnityProject/Assets/Alice/Generated.meta

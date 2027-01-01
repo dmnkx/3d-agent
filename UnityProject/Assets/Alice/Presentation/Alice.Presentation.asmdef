@@ -1,0 +1,7 @@
+{
+    "name": "Alice.Presentation",
+    "rootNamespace": "Alice.Presentation",
+    "references": ["Alice.Core", "Alice.Avatar", "Alice.Platform"],
+    "includePlatforms": ["Editor", "macOSStandalone", "WindowsStandalone64"],
+    "autoReferenced": false
+}

@@ -1,0 +1,206 @@
+using System;
+using System.Collections;
+using System.Threading;
+using System.Threading.Tasks;
+using Alice.Avatar;
+using Alice.Core;
+using Alice.Platform;
+using UnityEngine;
+
+namespace Alice.Presentation
+{
+    /// <summary>P0 검증용 화면. 아바타, 창 전환, 복구 키를 연결한다.</summary>
+    public sealed class AliceApp : MonoBehaviour
+    {
+        private const float RecoveryHoldSeconds = 0.5f;
+        private static readonly Emotion[] Emotions =
+        {
+            Emotion.Neutral, Emotion.Happy, Emotion.Sad, Emotion.Angry, Emotion.Surprised, Emotion.Relaxed,
+        };
+
+        private static readonly string[] EmotionLabels = { "기본", "기쁨", "슬픔", "화남", "놀람", "편안" };
+
+        private const int ConversationFps = 60;
+        private const int DesktopFps = 30;
+
+        private readonly AgentSession _session = new AgentSession();
+        private readonly HoldTrigger _recovery = new HoldTrigger(RecoveryHoldSeconds);
+
+        private Camera _camera;
+        private UniWindowAdapter _window;
+        private ModeSwitcher _switcher;
+        private CancellationTokenSource _loading;
+        private VrmAvatar _avatar;
+        private string _path = "";
+        private string _status = "VRM 파일을 창에 끌어다 놓으세요.";
+        private Vector2? _dragCursor;
+        private GUIStyle _label;
+
+        private void Awake()
+        {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = ConversationFps;
+
+            _camera = Camera.main;
+            _window = new UniWindowAdapter(_camera);
+            _window.FilesDropped += files =>
+            {
+                if (files.Length > 0) _ = BeginLoad(files[0]);
+            };
+            _switcher = new ModeSwitcher(_session, _window);
+            _session.ModeChanged += OnModeChanged;
+            FrameCamera();
+        }
+
+        private IEnumerator Start()
+        {
+            var options = P0Options.Parse(Environment.GetCommandLineArgs());
+            Task load = null;
+            if (options.VrmPath != null) load = BeginLoad(options.VrmPath);
+            if (!options.SelfTest) yield break;
+
+            while (load != null && !load.IsCompleted) yield return null;
+            yield return P0SelfTest.Run(_switcher, _session, _window, _avatar, _status);
+        }
+
+        private void Update()
+        {
+            _avatar?.Tick(Time.deltaTime);
+
+            if (_session.Mode == DisplayMode.Desktop &&
+                _recovery.Tick(_window.IsRecoveryPressed, Time.unscaledDeltaTime))
+            {
+                Switch(DisplayMode.Conversation);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            _loading?.Cancel();
+            _avatar?.Dispose();
+        }
+
+        private void Switch(DisplayMode mode)
+        {
+            var result = _switcher.SwitchTo(mode);
+            if (result.Succeeded) return;
+            _status = "모드 전환 실패: " + result.Error;
+            Debug.LogError(_status);
+        }
+
+        private void OnModeChanged(DisplayMode mode)
+        {
+            Application.targetFrameRate = mode == DisplayMode.Desktop ? DesktopFps : ConversationFps;
+            FrameCamera();
+        }
+
+        private async Task BeginLoad(string path)
+        {
+            _loading?.Cancel();
+            var loading = new CancellationTokenSource();
+            _loading = loading;
+            _path = path;
+            _status = "불러오는 중입니다.";
+
+            try
+            {
+                var next = await VrmAvatar.LoadAsync(path, loading.Token);
+                if (loading.IsCancellationRequested)
+                {
+                    next.Dispose();
+                    return;
+                }
+
+                // 새 아바타가 준비된 뒤에만 기존 아바타를 치운다.
+                _avatar?.Dispose();
+                _avatar = next;
+                _avatar.LookAt(_camera.transform);
+                FrameCamera();
+                _status = $"{next.Title} (VRM {next.SourceVersion}, 표정 {next.ExpressionCount}개)";
+                Debug.Log("아바타 로딩 완료: " + _status);
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log("아바타 로딩을 취소했습니다.");
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                if (_loading == loading) _status = "불러오지 못했습니다: " + e.Message;
+            }
+        }
+
+        private void FrameCamera()
+        {
+            var head = _avatar?.HeadHeight ?? 1.4f;
+            var fullBody = _session.Mode == DisplayMode.Desktop;
+            var visibleHeight = fullBody ? head * 1.35f : head * 0.6f;
+            var centerY = fullBody ? head * 0.58f : head * 0.92f;
+            var distance = visibleHeight / (2f * Mathf.Tan(_camera.fieldOfView * 0.5f * Mathf.Deg2Rad));
+
+            // VRM 1.0은 +Z를 바라보므로 카메라를 앞쪽에 둔다.
+            _camera.transform.SetPositionAndRotation(
+                new Vector3(0f, centerY, distance),
+                Quaternion.Euler(0f, 180f, 0f));
+        }
+
+        private void OnGUI()
+        {
+            _label ??= new GUIStyle(GUI.skin.label) { wordWrap = true };
+
+            if (_session.Mode == DisplayMode.Desktop) DrawDesktop();
+            else DrawConversation();
+        }
+
+        private void DrawConversation()
+        {
+            GUILayout.BeginArea(new Rect(12f, 12f, 320f, Screen.height - 24f), GUI.skin.box);
+            GUILayout.Label(_status, _label);
+
+            _path = GUILayout.TextField(_path);
+            if (GUILayout.Button("VRM 불러오기")) _ = BeginLoad(_path.Trim().Trim('"'));
+
+            if (_avatar != null)
+            {
+                GUILayout.BeginHorizontal();
+                for (var i = 0; i < Emotions.Length; i++)
+                    if (GUILayout.Button(EmotionLabels[i])) _avatar.SetEmotion(Emotions[i]);
+                GUILayout.EndHorizontal();
+            }
+
+            if (GUILayout.Button("상주 모드로 전환")) Switch(DisplayMode.Desktop);
+            GUILayout.Label("상주 모드에서는 Ctrl+Alt+Shift를 0.5초 누르면 돌아옵니다.", _label);
+            GUILayout.EndArea();
+        }
+
+        private void DrawDesktop()
+        {
+            GUILayout.BeginArea(new Rect(4f, 4f, 130f, 90f));
+            if (GUILayout.Button("대화 모드")) Switch(DisplayMode.Conversation);
+            if (GUILayout.Button(_window.IsTopmost ? "항상 위 끄기" : "항상 위 켜기"))
+                _window.SetTopmost(!_window.IsTopmost);
+            if (GUILayout.Button("클릭 통과")) _window.SetClickThroughLocked(true);
+            GUILayout.EndArea();
+
+            DragWindow(Event.current);
+        }
+
+        private void DragWindow(Event e)
+        {
+            if (e.type == EventType.MouseDown && e.button == 0)
+            {
+                _dragCursor = UniWindowAdapter.CursorPosition;
+            }
+            else if (e.type == EventType.MouseDrag && _dragCursor.HasValue)
+            {
+                var cursor = UniWindowAdapter.CursorPosition;
+                _window.MoveBy(cursor - _dragCursor.Value);
+                _dragCursor = cursor;
+            }
+            else if (e.rawType == EventType.MouseUp)
+            {
+                _dragCursor = null;
+            }
+        }
+    }
+}
