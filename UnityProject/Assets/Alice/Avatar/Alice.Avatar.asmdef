@@ -1,0 +1,6 @@
+{
+    "name": "Alice.Avatar",
+    "rootNamespace": "Alice.Avatar",
+    "references": ["Alice.Core", "VRM10", "UniGLTF", "UniGLTF.Utils", "UniHumanoid"],
+    "autoReferenced": false
+}

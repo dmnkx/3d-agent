@@ -1,0 +1,7 @@
+{
+    "name": "Alice.Platform",
+    "rootNamespace": "Alice.Platform",
+    "references": ["Alice.Core", "Kirurobo.UniWindowController"],
+    "includePlatforms": ["Editor", "macOSStandalone", "WindowsStandalone64"],
+    "autoReferenced": false
+}

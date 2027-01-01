@@ -1,0 +1,7 @@
+{
+    "name": "Alice.Core",
+    "rootNamespace": "Alice.Core",
+    "references": [],
+    "autoReferenced": false,
+    "noEngineReferences": true
+}
