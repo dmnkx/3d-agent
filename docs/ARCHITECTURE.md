@@ -28,6 +28,7 @@ UniVRM과 UniWindowController는 MIT 라이선스입니다.
 - **VRM 0.x도 1.0 로더로 읽습니다.** UniVRM에는 0.x용 URP MToon 셰이더가 없습니다.
 - **Windows는 D3D11만 씁니다.** UniWindowController의 투명 창이 D3D12와 DXGI flip model을 지원하지 않습니다.
 - **HDR을 끕니다.** 기본 32비트 HDR 버퍼에는 알파가 없어 배경이 투명해지지 않습니다.
+- **MSAA를 끕니다.** UniWindowController가 투명 창에 권장하는 설정입니다. MSAA 4배로 만든 첫 Windows 빌드에서는 배경이 검게 나왔습니다.
 - **씬과 URP 에셋은 코드로 만듭니다.** `Assets/Alice/Generated`에 생기며 다시 실행해도 결과가 같습니다.
 
 ## 알려진 제약

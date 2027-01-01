@@ -80,7 +80,8 @@ namespace Alice.EditorTools
 
             // 투명 창에는 알파가 필요하다. HDR 32비트 버퍼에는 알파가 없으므로 HDR을 끈다.
             pipeline.supportsHDR = false;
-            pipeline.msaaSampleCount = 4;
+            // UniWindowController가 투명 창에는 MSAA를 끄도록 권장한다.
+            pipeline.msaaSampleCount = 1;
             var serialized = new SerializedObject(pipeline);
             var alpha = serialized.FindProperty("m_AllowPostProcessAlphaOutput");
             if (alpha == null) throw new InvalidOperationException("URP의 Alpha Processing 설정을 찾지 못했습니다.");

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Alice.Avatar;
@@ -20,6 +21,7 @@ namespace Alice.Presentation
 
         private static readonly string[] EmotionLabels = { "기본", "기쁨", "슬픔", "화남", "놀람", "편안" };
 
+        private const string LastAvatarKey = "avatar.lastPath";
         private const int ConversationFps = 60;
         private const int DesktopFps = 30;
 
@@ -31,8 +33,8 @@ namespace Alice.Presentation
         private ModeSwitcher _switcher;
         private CancellationTokenSource _loading;
         private VrmAvatar _avatar;
-        private string _path = "";
-        private string _status = "VRM 파일을 창에 끌어다 놓으세요.";
+        private bool _pickRequested;
+        private string _status = "아바타 파일(.vrm)을 선택하세요.";
         private Vector2? _dragCursor;
         private GUIStyle _label;
 
@@ -56,7 +58,8 @@ namespace Alice.Presentation
         {
             var options = P0Options.Parse(Environment.GetCommandLineArgs());
             Task load = null;
-            if (options.VrmPath != null) load = BeginLoad(options.VrmPath);
+            var path = options.VrmPath ?? PlayerPrefs.GetString(LastAvatarKey);
+            if (!string.IsNullOrEmpty(path)) load = BeginLoad(path);
             if (!options.SelfTest) yield break;
 
             while (load != null && !load.IsCompleted) yield return null;
@@ -66,6 +69,14 @@ namespace Alice.Presentation
         private void Update()
         {
             _avatar?.Tick(Time.deltaTime);
+
+            // 파일 창은 닫힐 때까지 실행을 막으므로 OnGUI가 아닌 여기서 연다.
+            if (_pickRequested)
+            {
+                _pickRequested = false;
+                var picked = UniWindowAdapter.PickVrmFile(PlayerPrefs.GetString(LastAvatarKey));
+                if (picked != null) _ = BeginLoad(picked);
+            }
 
             if (_session.Mode == DisplayMode.Desktop &&
                 _recovery.Tick(_window.IsRecoveryPressed, Time.unscaledDeltaTime))
@@ -99,7 +110,6 @@ namespace Alice.Presentation
             _loading?.Cancel();
             var loading = new CancellationTokenSource();
             _loading = loading;
-            _path = path;
             _status = "불러오는 중입니다.";
 
             try
@@ -118,6 +128,9 @@ namespace Alice.Presentation
                 FrameCamera();
                 _status = $"{next.Title} (VRM {next.SourceVersion}, 표정 {next.ExpressionCount}개)";
                 Debug.Log("아바타 로딩 완료: " + _status);
+
+                PlayerPrefs.SetString(LastAvatarKey, Path.GetFullPath(path));
+                PlayerPrefs.Save();
             }
             catch (OperationCanceledException)
             {
@@ -157,8 +170,8 @@ namespace Alice.Presentation
             GUILayout.BeginArea(new Rect(12f, 12f, 320f, Screen.height - 24f), GUI.skin.box);
             GUILayout.Label(_status, _label);
 
-            _path = GUILayout.TextField(_path);
-            if (GUILayout.Button("VRM 불러오기")) _ = BeginLoad(_path.Trim().Trim('"'));
+            if (GUILayout.Button(_avatar == null ? "아바타 선택" : "아바타 바꾸기", GUILayout.Height(32f)))
+                _pickRequested = true;
 
             if (_avatar != null)
             {

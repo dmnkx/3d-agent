@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Alice.Core;
 using Kirurobo;
 using UnityEngine;
@@ -39,6 +40,25 @@ namespace Alice.Platform
             (UniWindowController.GetModifierKeys() & RecoveryKeys) == RecoveryKeys;
 
         public static Vector2 CursorPosition => UniWindowController.GetCursorPosition();
+
+        /// <summary>OS 파일 창을 연다. 닫힐 때까지 반환하지 않으며, 취소하면 null이다.</summary>
+        /// <param name="lastPath">이 파일이 있는 폴더에서 시작한다. 비어 있어도 된다.</param>
+        public static string PickVrmFile(string lastPath)
+        {
+            string picked = null;
+            var settings = new FilePanel.Settings
+            {
+                title = "아바타 선택",
+                filters = new[] { new FilePanel.Filter("VRM 아바타 (*.vrm)", "vrm") },
+                initialDirectory = string.IsNullOrEmpty(lastPath) ? null : Path.GetDirectoryName(lastPath),
+                flags = FilePanel.Flag.FileMustExist,
+            };
+            FilePanel.OpenFilePanel(settings, files =>
+            {
+                if (files.Length > 0) picked = files[0];
+            });
+            return picked;
+        }
 
         public void Apply(DisplayMode mode)
         {
