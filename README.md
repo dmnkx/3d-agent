@@ -6,7 +6,7 @@ Windows와 macOS에서 동작하는 3D AI 데스크톱 에이전트입니다.
 
 ## 준비
 
-- Unity 6000.3.31f1 (Unity Hub에서 설치)
+- Unity 6000.7.1f1 (Unity Hub에서 설치)
 - Git. Unity가 UniVRM과 UniWindowController를 GitHub에서 받을 때 씁니다.
 - macOS 빌드는 Mac에서 만듭니다.
 
