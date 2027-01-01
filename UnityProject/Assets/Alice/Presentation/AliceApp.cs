@@ -65,7 +65,7 @@ namespace Alice.Presentation
             if (!options.SelfTest) yield break;
 
             while (load != null && !load.IsCompleted) yield return null;
-            yield return P0SelfTest.Run(_switcher, _session, _window, _avatar, _status);
+            yield return P0SelfTest.Run(_switcher, _session, _window, _avatar, _status, options.RoundTrips);
         }
 
         private void Update()

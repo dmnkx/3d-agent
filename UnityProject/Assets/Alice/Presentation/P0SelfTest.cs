@@ -9,10 +9,9 @@ using UnityEngine;
 
 namespace Alice.Presentation
 {
-    /// <summary>창 전환을 20회 왕복하고 결과를 JSON으로 남긴 뒤 종료한다.</summary>
+    /// <summary>창 전환을 왕복하고 상주 창의 투명 여부를 검사해 결과를 JSON으로 남기고 종료한다.</summary>
     public static class P0SelfTest
     {
-        private const int RoundTrips = 20;
         private const float SettleSeconds = 0.4f;
         private const float TolerancePixels = 2f;
 
@@ -39,7 +38,8 @@ namespace Alice.Presentation
         }
 
         public static IEnumerator Run(
-            ModeSwitcher switcher, AgentSession session, UniWindowAdapter window, VrmAvatar avatar, string avatarStatus)
+            ModeSwitcher switcher, AgentSession session, UniWindowAdapter window, VrmAvatar avatar, string avatarStatus,
+            int roundTrips)
         {
             var report = new Report
             {
@@ -56,7 +56,7 @@ namespace Alice.Presentation
             var size = window.Size;
             var position = window.Position;
 
-            for (var i = 1; i <= RoundTrips; i++)
+            for (var i = 1; i <= roundTrips; i++)
             {
                 var result = switcher.SwitchTo(DisplayMode.Desktop);
                 yield return new WaitForSecondsRealtime(SettleSeconds);
@@ -105,7 +105,7 @@ namespace Alice.Presentation
         }
 
         /// <summary>
-        /// 상주 창 가장자리의 화면 색을 창을 치운 뒤의 색과 비교한다.
+        /// 상주 창 바로 뒤에 단색 판을 깔고 그 색이 비치는지 본다.
         /// 위쪽 절반을 자홍색 판으로 가린 상태도 재서 불투명한 곳의 표시, 위아래 방향, 클릭 통과를 함께 확인한다.
         /// </summary>
         private static IEnumerator CheckTransparency(ModeSwitcher switcher, UniWindowAdapter window, Report report)
@@ -116,9 +116,10 @@ namespace Alice.Presentation
             switcher.SwitchTo(DisplayMode.Desktop);
             yield return settle;
 
-            var probe = window.CreateDesktopProbe();
+            using var probe = window.CreateDesktopProbe();
             if (probe != null)
             {
+                yield return settle;
                 var empty = probe.ReadColors();
 
                 var marker = CreateMarker(camera);
@@ -131,16 +132,10 @@ namespace Alice.Presentation
                 report.clickableBottom = probe.CountClickable(half, half);
                 UnityEngine.Object.Destroy(marker);
 
-                var away = new Vector2(0f, -10000f);
-                window.MoveBy(away);
-                yield return settle;
-                var behind = probe.ReadColors();
-                window.MoveBy(-away);
-
                 report.samples = probe.Count;
-                report.seeThroughMatches = ScreenProbe.CountMatches(empty, behind, 0, probe.Count);
+                report.seeThroughMatches = ScreenProbe.CountMatches(empty, probe.BackdropColor, 0, probe.Count);
                 report.markerTopMatches = ScreenProbe.CountMatches(marked, MarkerColor, 0, half);
-                report.markerBottomMatches = ScreenProbe.CountMatches(marked, behind, half, half);
+                report.markerBottomMatches = ScreenProbe.CountMatches(marked, probe.BackdropColor, half, half);
 
                 // 아바타의 팔이 몇 곳을 가릴 수 있어 비치는 쪽은 전부 일치하기를 요구하지 않는다.
                 var transparent = report.seeThroughMatches >= probe.Count * 0.6f;

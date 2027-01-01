@@ -20,7 +20,7 @@ namespace Alice.Platform
         private const int Width = 360;
         private const int Height = 640;
         private const int Antialiasing = 4;
-        private const int MaxPendingReads = 2;
+        private const int MaxPendingReads = 4; // 읽기에 몇 프레임이 걸리므로 2로 줄이면 30fps를 유지하지 못한다.
         private const float FirstFrameTimeoutSeconds = 3f;
         private const string ClassName = "AliceDesktopWindow";
 
