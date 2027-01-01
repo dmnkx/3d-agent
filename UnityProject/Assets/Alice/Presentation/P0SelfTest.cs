@@ -75,7 +75,25 @@ namespace Alice.Presentation
                 report.roundTrips = i;
             }
 
-            yield return CheckTransparency(switcher, window, report);
+            // 중간에 예외가 나도 실패로 기록하고 끝까지 진행해야 결과 파일이 남는다.
+            var check = CheckTransparency(switcher, window, report);
+            while (true)
+            {
+                try
+                {
+                    if (!check.MoveNext()) break;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    report.failures.Add("투명 창 점검 중 예외: " + e.Message);
+                    switcher.SwitchTo(DisplayMode.Conversation);
+                    break;
+                }
+
+                yield return check.Current;
+            }
+
 
             if (session.Id != sessionId) report.failures.Add("세션이 유지되지 않음");
             report.passed = report.failures.Count == 0;
@@ -93,6 +111,8 @@ namespace Alice.Presentation
         private static IEnumerator CheckTransparency(ModeSwitcher switcher, UniWindowAdapter window, Report report)
         {
             var settle = new WaitForSecondsRealtime(1f);
+            // 상주 모드에서는 카메라가 꺼져 있어 Camera.main으로 찾을 수 없다.
+            var camera = Camera.main;
             switcher.SwitchTo(DisplayMode.Desktop);
             yield return settle;
 
@@ -101,7 +121,7 @@ namespace Alice.Presentation
             {
                 var empty = probe.ReadColors();
 
-                var marker = CreateMarker(Camera.main);
+                var marker = CreateMarker(camera);
                 var frames = window.DesktopFrames;
                 yield return settle;
                 report.desktopFps = window.DesktopFrames - frames;
