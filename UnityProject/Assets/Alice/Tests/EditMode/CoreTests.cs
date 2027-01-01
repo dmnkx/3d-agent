@@ -97,6 +97,42 @@ namespace Alice.Core.Tests
         }
     }
 
+    public class LayeredPixelsTests
+    {
+        [Test]
+        public void FlipsRowsSwapsChannelsAndKeepsOpaqueColors()
+        {
+            var source = new byte[] { 10, 20, 30, 255, 200, 100, 50, 255 };
+            var result = new byte[8];
+
+            LayeredPixels.Convert(source, result, 1, 2);
+
+            CollectionAssert.AreEqual(new byte[] { 50, 100, 200, 255, 30, 20, 10, 255 }, result);
+        }
+
+        [Test]
+        public void PremultipliedColorNeverExceedsAlpha()
+        {
+            var result = new byte[4];
+            for (var alpha = 0; alpha < 256; alpha++)
+            {
+                LayeredPixels.Convert(new byte[] { 255, 128, 0, (byte)alpha }, result, 1, 1);
+                Assert.AreEqual(alpha, result[3]);
+                Assert.LessOrEqual(result[2], alpha);
+                Assert.LessOrEqual(result[1], alpha);
+            }
+        }
+
+        [Test]
+        public void HalfCoveredWhiteEdgeStaysWhite()
+        {
+            // 선형 0.5를 sRGB로 저장하면 188이다. 흰색 윤곽이면 결과가 알파와 거의 같아야 한다.
+            var result = new byte[4];
+            LayeredPixels.Convert(new byte[] { 188, 188, 188, 128 }, result, 1, 1);
+            Assert.That(result[0], Is.InRange(125, 128));
+        }
+    }
+
     public class VrmFileInspectorTests
     {
         private string _directory;

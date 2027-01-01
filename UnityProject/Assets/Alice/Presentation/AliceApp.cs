@@ -11,6 +11,8 @@ using UnityEngine;
 namespace Alice.Presentation
 {
     /// <summary>P0 검증용 화면. 아바타, 창 전환, 복구 키를 연결한다.</summary>
+    // UniVRM이 머리카락 흔들림까지 계산한 뒤에 상주 창을 그리도록 가장 늦게 실행한다.
+    [DefaultExecutionOrder(20000)]
     public sealed class AliceApp : MonoBehaviour
     {
         private const float RecoveryHoldSeconds = 0.5f;
@@ -83,10 +85,50 @@ namespace Alice.Presentation
             {
                 Switch(DisplayMode.Conversation);
             }
+
+            while (_window.TryTakeCommand(out var command)) Execute(command);
+        }
+
+        private void LateUpdate()
+        {
+            if (_session.Mode != DisplayMode.Desktop) return;
+            try
+            {
+                _window.RenderDesktop();
+            }
+            catch (Exception e)
+            {
+                // 상주 창이 보이지 않으면 조작할 방법이 없으므로 대화 창으로 돌아간다.
+                Debug.LogException(e);
+                Switch(DisplayMode.Conversation);
+                _status = "상주 모드를 유지하지 못했습니다: " + e.Message;
+            }
+        }
+
+        private void Execute(DesktopCommand command)
+        {
+            switch (command)
+            {
+                case DesktopCommand.Conversation:
+                    Switch(DisplayMode.Conversation);
+                    break;
+                case DesktopCommand.ToggleTopmost:
+                    _window.SetTopmost(!_window.IsTopmost);
+                    break;
+                case DesktopCommand.ClickThrough:
+                    _window.SetClickThroughLocked(true);
+                    break;
+                case DesktopCommand.Quit:
+                    Application.Quit();
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(command));
+            }
         }
 
         private void OnDestroy()
         {
+            _window?.Dispose();
             _loading?.Cancel();
             _avatar?.Dispose();
         }
@@ -161,8 +203,8 @@ namespace Alice.Presentation
         {
             _label ??= new GUIStyle(GUI.skin.label) { wordWrap = true };
 
-            if (_session.Mode == DisplayMode.Desktop) DrawDesktop();
-            else DrawConversation();
+            if (_session.Mode == DisplayMode.Conversation) DrawConversation();
+            else if (!_window.HasNativeDesktopControls) DrawDesktop();
         }
 
         private void DrawConversation()
@@ -182,7 +224,9 @@ namespace Alice.Presentation
             }
 
             if (GUILayout.Button("상주 모드로 전환")) Switch(DisplayMode.Desktop);
-            GUILayout.Label("상주 모드에서는 Ctrl+Alt+Shift를 0.5초 누르면 돌아옵니다.", _label);
+            if (_window.HasNativeDesktopControls)
+                GUILayout.Label("상주 모드에서는 아바타를 끌어 옮기고, 오른쪽 버튼으로 메뉴를 엽니다.", _label);
+            GUILayout.Label("Ctrl+Alt+Shift를 0.5초 누르면 대화 모드로 돌아옵니다.", _label);
             GUILayout.EndArea();
         }
 

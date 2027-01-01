@@ -4,48 +4,39 @@ using UnityEngine;
 
 namespace Alice.Platform
 {
-    /// <summary>창의 좌우 가장자리에 실제로 보이는 화면 색을 읽는다. Windows 빌드에서만 동작한다.</summary>
+    /// <summary>창의 좌우 가장자리에 실제로 보이는 화면 색과 클릭을 받을 창을 읽는다. Windows 빌드에서만 동작한다.</summary>
     public sealed class ScreenProbe
     {
         private const int Rows = 8;
         private const int Tolerance = 24;
         private const uint InvalidColor = 0xFFFFFFFF;
 
+        private readonly IntPtr _window;
         private readonly Vector2Int[] _points;
 
-        private ScreenProbe(Vector2Int[] points)
+        internal ScreenProbe(IntPtr window)
         {
-            _points = points;
+            _window = window;
+            _points = new Vector2Int[Rows * 2];
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            GetWindowRect(window, out var rect);
+            var width = rect.Right - rect.Left;
+            var height = rect.Bottom - rect.Top;
+
+            // 가운데에는 아바타가 있으므로 피한다. 앞쪽 절반이 창의 위쪽 절반이다.
+            for (var row = 0; row < Rows; row++)
+            {
+                var y = rect.Top + Mathf.RoundToInt(height * Mathf.Lerp(0.08f, 0.92f, row / (Rows - 1f)));
+                _points[row * 2] = new Vector2Int(rect.Left + Mathf.RoundToInt(width * 0.03f), y);
+                _points[row * 2 + 1] = new Vector2Int(rect.Left + Mathf.RoundToInt(width * 0.97f), y);
+            }
+#endif
         }
 
         public int Count => _points.Length;
 
-        /// <summary>지금 창이 있는 자리를 기억한다. 지원하지 않는 환경이면 null이다.</summary>
-        public static ScreenProbe Create()
-        {
-#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            var window = FindWindow("UnityWndClass", Application.productName);
-            var origin = new Point();
-            if (window == IntPtr.Zero || !GetClientRect(window, out var client) || !ClientToScreen(window, ref origin))
-                return null;
-
-            // 왼쪽 위에는 버튼이, 가운데에는 아바타가 있으므로 피한다.
-            var points = new Vector2Int[Rows * 2];
-            for (var row = 0; row < Rows; row++)
-            {
-                var y = origin.Y + Mathf.RoundToInt(client.Bottom * Mathf.Lerp(0.25f, 0.95f, row / (Rows - 1f)));
-                points[row * 2] = new Vector2Int(origin.X + Mathf.RoundToInt(client.Right * 0.03f), y);
-                points[row * 2 + 1] = new Vector2Int(origin.X + Mathf.RoundToInt(client.Right * 0.97f), y);
-            }
-
-            return new ScreenProbe(points);
-#else
-            return null;
-#endif
-        }
-
         /// <summary>기억한 자리의 현재 화면 색. 화면 밖이면 null이 들어간다.</summary>
-        public Color32?[] Read()
+        public Color32?[] ReadColors()
         {
             var colors = new Color32?[_points.Length];
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
@@ -66,40 +57,45 @@ namespace Alice.Platform
             return colors;
         }
 
-        public static int CountMatches(Color32?[] a, Color32?[] b)
+        /// <summary>start부터 count개 자리 중 이 창이 클릭을 받는 자리의 수.</summary>
+        public int CountClickable(int start, int count)
+        {
+            var clickable = 0;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            for (var i = start; i < start + count; i++)
+                if (WindowFromPoint(new Win32Point { X = _points[i].x, Y = _points[i].y }) == _window) clickable++;
+#endif
+            return clickable;
+        }
+
+        public static int CountMatches(Color32?[] a, Color32?[] b, int start, int count)
         {
             var matches = 0;
-            for (var i = 0; i < a.Length; i++)
-            {
-                if (!(a[i] is Color32 x) || !(b[i] is Color32 y)) continue;
-                if (Math.Abs(x.r - y.r) <= Tolerance && Math.Abs(x.g - y.g) <= Tolerance &&
-                    Math.Abs(x.b - y.b) <= Tolerance) matches++;
-            }
-
+            for (var i = start; i < start + count; i++)
+                if (b[i] is Color32 color && Matches(a[i], color)) matches++;
             return matches;
         }
 
+        public static int CountMatches(Color32?[] a, Color32 color, int start, int count)
+        {
+            var matches = 0;
+            for (var i = start; i < start + count; i++)
+                if (Matches(a[i], color)) matches++;
+            return matches;
+        }
+
+        private static bool Matches(Color32? a, Color32 b)
+        {
+            return a is Color32 x && Math.Abs(x.r - b.r) <= Tolerance && Math.Abs(x.g - b.g) <= Tolerance &&
+                   Math.Abs(x.b - b.b) <= Tolerance;
+        }
+
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Point
-        {
-            public int X, Y;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct ClientRect
-        {
-            public int Left, Top, Right, Bottom;
-        }
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr FindWindow(string className, string title);
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr window, out Win32Rect rect);
 
         [DllImport("user32.dll")]
-        private static extern bool GetClientRect(IntPtr window, out ClientRect rect);
-
-        [DllImport("user32.dll")]
-        private static extern bool ClientToScreen(IntPtr window, ref Point point);
+        private static extern IntPtr WindowFromPoint(Win32Point point);
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetDC(IntPtr window);

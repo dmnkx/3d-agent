@@ -23,10 +23,15 @@ namespace Alice.EditorTools
         [MenuItem("Alice/프로젝트 설정 적용")]
         public static void Setup()
         {
+            Setup(EditorUserBuildSettings.activeBuildTarget);
+        }
+
+        private static void Setup(BuildTarget target)
+        {
             Directory.CreateDirectory(ShaderVariantFolder);
             AssetDatabase.Refresh();
 
-            SetupPipeline();
+            SetupPipeline(target);
             SetupPlayer();
             SetupShaders();
             SetupScene();
@@ -48,7 +53,7 @@ namespace Alice.EditorTools
 
         private static void Build(BuildTarget target, string output)
         {
-            Setup();
+            Setup(target);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
@@ -61,7 +66,7 @@ namespace Alice.EditorTools
             Debug.Log("빌드 완료: " + Path.GetFullPath(output));
         }
 
-        private static void SetupPipeline()
+        private static void SetupPipeline(BuildTarget target)
         {
             var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
             if (renderer == null)
@@ -80,8 +85,8 @@ namespace Alice.EditorTools
 
             // 투명 창에는 알파가 필요하다. HDR 32비트 버퍼에는 알파가 없으므로 HDR을 끈다.
             pipeline.supportsHDR = false;
-            // UniWindowController가 투명 창에는 MSAA를 끄도록 권장한다.
-            pipeline.msaaSampleCount = 1;
+            // macOS는 UniWindowController의 투명 창을 쓰며, 여기에는 MSAA를 끄는 것이 권장된다.
+            pipeline.msaaSampleCount = target == BuildTarget.StandaloneOSX ? 1 : 4;
             var serialized = new SerializedObject(pipeline);
             var alpha = serialized.FindProperty("m_AllowPostProcessAlphaOutput");
             if (alpha == null) throw new InvalidOperationException("URP의 Alpha Processing 설정을 찾지 못했습니다.");
@@ -105,8 +110,7 @@ namespace Alice.EditorTools
             PlayerSettings.defaultScreenWidth = 960;
             PlayerSettings.defaultScreenHeight = 720;
 
-            // UniWindowController의 투명 창은 D3D11과 flip model 해제가 필요하다.
-            PlayerSettings.useFlipModelSwapchain = false;
+            PlayerSettings.useFlipModelSwapchain = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D11 });
         }
